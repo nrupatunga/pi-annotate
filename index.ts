@@ -151,7 +151,6 @@ export default function (pi: ExtensionAPI) {
   async function handleMessage(msg: any) {
     if (!isRecord(msg) || typeof msg.type !== "string") return;
     
-    setStatus(`Received: ${msg.type}`);
 
     const requestId = typeof msg.requestId === "number" ? msg.requestId : null;
 
