@@ -16,21 +16,12 @@ export default function (pi: ExtensionAPI) {
   const pendingRequests = new Map<number, (result: AnnotationResult) => void | Promise<void>>();
   let dataBuffer = ""; // Buffer for incomplete JSON messages
   let authToken: string | null = null;
-  let currentCtx: any = null; // Store current context for status updates
-  
-  // Status helper that uses ctx.ui.setStatus when available
-  function setStatus(message: string) {
-    if (currentCtx?.ui?.setStatus) {
-      currentCtx.ui.setStatus("pi-annotate", message);
-    }
-  }
   
   // ─────────────────────────────────────────────────────────────────────
   // /annotate Command
   // ─────────────────────────────────────────────────────────────────────
   
   const annotateHandler = async (args: string, ctx: any) => {
-    currentCtx = ctx; // Store for status updates
     const url = args.trim() || undefined;
     
     try {
@@ -77,7 +68,6 @@ export default function (pi: ExtensionAPI) {
       browserSocket = net.createConnection(SOCKET_PATH);
       
       browserSocket.on("connect", () => {
-        setStatus("Connected to native host");
         sendToHost({ type: "AUTH", token: authToken });
         resolve();
       });
@@ -86,7 +76,6 @@ export default function (pi: ExtensionAPI) {
         // Buffer incoming data and split by newlines
         dataBuffer += data.toString();
         if (dataBuffer.length > MAX_SOCKET_BUFFER) {
-          setStatus("Error: Socket buffer overflow");
           browserSocket?.destroy();
           dataBuffer = "";
           return;
@@ -102,18 +91,15 @@ export default function (pi: ExtensionAPI) {
             const msg = JSON.parse(line);
             void handleMessage(msg);
           } catch (e) {
-            setStatus("Error: Failed to parse message");
           }
         }
       });
       
       browserSocket.on("error", (err) => {
-        setStatus(`Error: ${err.message}`);
         reject(err);
       });
       
       browserSocket.on("close", () => {
-        setStatus("Disconnected from native host");
         browserSocket = null;
         authToken = null;
         dataBuffer = "";
@@ -156,7 +142,6 @@ export default function (pi: ExtensionAPI) {
 
     if (msg.type === "SESSION_REPLACED") {
       // Another terminal took over the annotation session
-      setStatus("Session replaced by another terminal");
       const reason = typeof msg.reason === "string" ? msg.reason : "Session replaced by another terminal";
       
       // Resolve all pending requests with cancelled status
@@ -189,7 +174,6 @@ export default function (pi: ExtensionAPI) {
         // Command flow - inject as user message
         const result = msg.result as AnnotationResult;
         const text = await formatResult(result);
-        setStatus("Annotation complete");
         pi.sendUserMessage(text);
       }
     } else if (msg.type === "CANCEL") {
@@ -394,7 +378,6 @@ export default function (pi: ExtensionAPI) {
     }),
 
     async execute(_toolCallId, params, signal, _onUpdate, ctx) {
-      currentCtx = ctx; // Store for status updates
       const { url, timeout = 300 } = params as { url?: string; timeout?: number };
       const requestId = Date.now();
 
